@@ -47,6 +47,12 @@ export function reportDigest(report:Intake){
   return createHash("sha256").update(JSON.stringify({
     length:report.length,digest:report.digest,read:report.read,failure:report.failure,
     receipts:report.ledger.records(),items:report.ledger.items(),
+    reports:report.ledger.allReports().map(row=>({
+      report:row.report,source:row.source,booth:row.booth,lot:row.lot,
+      sampled:row.sampled,from:row.from,until:row.until,
+      received:row.received,digest:row.digest,
+      pieces:row.pieces.map(piece=>({part:piece.part,proof:piece.proof.hash,batch:piece.batch,when:piece.when})),
+    })),
   })).digest("hex");
 }
 

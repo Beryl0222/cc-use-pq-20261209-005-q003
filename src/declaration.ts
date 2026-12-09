@@ -23,6 +23,19 @@ export interface Notice {
   reason:string;
 }
 
+export interface ReportPiece {
+  type:"report";
+  report:string;
+  booth:string;
+  lot:string;
+  sampled:string;
+  from:string;
+  until:string;
+  part:number;
+  parts:number;
+  piece:string;
+}
+
 export interface Start {
   type:"open";
   batch:string;
@@ -37,7 +50,7 @@ export interface Close {
   expected:number;
 }
 
-export type Entry=Sample|Notice;
+export type Entry=Sample|Notice|ReportPiece;
 export type Message=Entry|Start|Close;
 
 export interface Provenance {
@@ -84,6 +97,16 @@ export function fromRecord(record:Record):Located<Message>{
       value={type,booth:id(row.booth,"booth",at),lot:id(row.lot,"lot",at),reason:note(row.reason,"reason",180,at)};
       break;
     }
+    case "report":{
+      const row=object(raw,["type","report","booth","lot","sampled","from","until","part","parts","piece"],at);
+      const from=day(row.from,at);
+      const until=day(row.until,at);
+      const parts=count(row.parts,"parts",1,256,at);
+      value={type,report:id(row.report,"report",at),booth:id(row.booth,"booth",at),lot:id(row.lot,"lot",at),
+        sampled:day(row.sampled,at),from,until,part:count(row.part,"part",1,parts,at),parts,
+        piece:note(row.piece,"piece",16000,at)};
+      break;
+    }
     case "abandon":
     case "seal":{
       const row=object(raw,["type","batch","expected"],at);
@@ -121,7 +144,7 @@ export class Assembly {
     }
     const packet=this.active;
     need(packet,"open",at,"声明需要先建立批次");
-    if(value.type==="sample"||value.type==="withdraw"){
+    if(value.type==="sample"||value.type==="withdraw"||value.type==="report"){
       need(packet.records.length<2048,"entries",at,"批次条目超过容量");
       packet.records.push({value,proof});
       return;

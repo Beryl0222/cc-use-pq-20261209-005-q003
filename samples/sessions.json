@@ -1,0 +1,24 @@
+{
+  "sessions": [
+    {
+      "name": "First",
+      "date": "2026-12-09",
+      "next": "2026-12-12",
+      "locale": "zh",
+      "booths": [
+        "Main",
+        "Guest"
+      ]
+    },
+    {
+      "name": "Second",
+      "date": "2026-12-12",
+      "next": "2026-12-16",
+      "locale": "zh",
+      "booths": [
+        "Main",
+        "Guest"
+      ]
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { type Packet,type Sample,type Notice,type Located,type Provenance } from "./declaration.js";
+import { type Packet,type Sample,type Notice,type ReportPiece,type Located,type Provenance } from "./declaration.js";
 import { Scope } from "./scope.js";
 import { need,type Range } from "./wire.js";
 import { order } from "./fields.js";
@@ -11,6 +11,28 @@ export interface Accepted {
   value:Sample;
   proof:Provenance;
   withdrawal:{batch:string;when:string;reason:string;proof:Provenance}|null;
+}
+
+export interface ReportPieceView {
+  part:number;
+  parts:number;
+  piece:string;
+  batch:string;
+  when:string;
+  proof:Provenance;
+}
+
+export interface ReportView {
+  report:string;
+  source:string;
+  booth:string;
+  lot:string;
+  sampled:string;
+  from:string;
+  until:string;
+  received:string|null;
+  digest:string|null;
+  pieces:ReportPieceView[];
 }
 
 export interface Receipt {
@@ -33,6 +55,18 @@ function semantic(packet:Packet){
   return createHash("sha256").update(JSON.stringify([packet.start.value,data,packet.end.value])).digest("hex");
 }
 
+interface ReportState {
+  report:string;
+  source:string;
+  booth:string;
+  lot:string;
+  sampled:string;
+  from:string;
+  until:string;
+  parts:number;
+  pieces:Map<number,ReportPieceView>;
+}
+
 interface State {
   items:Map<string,Accepted>;
   booths:Map<string,number>;
@@ -43,10 +77,28 @@ function state():State{
   return {items:new Map(),booths:new Map(),permit:new Map()};
 }
 
+const reportKey=(source:string,booth:string,lot:string,report:string)=>[source,booth,lot,report].join("/");
+
+function reportDigest(state:ReportState){
+  const pieces=[...state.pieces.keys()].sort((a,b)=>a-b);
+  if(pieces.length!==state.parts) return null;
+  for(let part=1;part<=state.parts;part++) if(!state.pieces.has(part)) return null;
+  return createHash("sha256").update(JSON.stringify({
+    report:state.report,source:state.source,booth:state.booth,lot:state.lot,
+    sampled:state.sampled,from:state.from,until:state.until,
+    parts:state.parts,
+    pieces:pieces.map(part=>{
+      const view=state.pieces.get(part)!;
+      return {part,piece:view.piece,proof:view.proof.hash,batch:view.batch,when:view.when};
+    }),
+  })).digest("hex");
+}
+
 export class Ledger {
   private readonly current=state();
   private readonly identities=new Map<string,string>();
   private readonly sequence=new Map<string,{version:number;date:string}>();
+  private readonly reports=new Map<string,ReportState>();
   private history:Receipt[]=[];
   private latestDate="";
 
@@ -56,6 +108,47 @@ export class Ledger {
   records(){ return [...this.history]; }
   total(booth:string){ return this.current.booths.get(booth)??0; }
   get(source:string,booth:string,lot:string){ return this.current.items.get(lotKey(source,booth,lot)); }
+
+  reportsFor(source:string,booth:string,lot:string){
+    const prefix=source+"/"+booth+"/"+lot+"/";
+    return [...this.reports.keys()].filter(id=>id.startsWith(prefix)).sort(order).map(id=>this.reportView(this.reports.get(id)!));
+  }
+
+  allReports(){
+    return [...this.reports.keys()].sort(order).map(id=>this.reportView(this.reports.get(id)!));
+  }
+
+  private reportView(state:ReportState):ReportView{
+    const pieces=[...state.pieces.values()].sort((a,b)=>a.part-b.part);
+    const complete=pieces.length===state.parts;
+    return {report:state.report,source:state.source,booth:state.booth,lot:state.lot,
+      sampled:state.sampled,from:state.from,until:state.until,
+      received:complete?pieces.reduce((latest,piece)=>piece.when>latest?piece.when:latest,""):null,
+      digest:reportDigest(state),pieces};
+  }
+
+  private ingestReport(packet:Packet,row:Located<ReportPiece>){
+    const batch=packet.start.value;
+    const {value,proof}=row;
+    const at=proof.range.from;
+    const target=this.current.items.get(lotKey(batch.source,value.booth,value.lot));
+    need(target&&target.source===batch.source&&!target.withdrawal,"report_lot",at,"检测报告须指向本机构仍展示的登记批号");
+    need(value.from<value.until,"period",at,"检测依据有效期须由较早日期开始");
+    const key=reportKey(batch.source,value.booth,value.lot,value.report);
+    const previous=this.reports.get(key);
+    if(previous){
+      need(previous.parts===value.parts&&previous.sampled===value.sampled&&
+        previous.from===value.from&&previous.until===value.until,"report_conflict",at,"同一报告各片段的登记信息不一致");
+    }else{
+      need(this.reports.size<32000,"report_limit",at,"检测报告数量超过容量");
+    }
+    const state=previous??{report:value.report,source:batch.source,booth:value.booth,lot:value.lot,
+      sampled:value.sampled,from:value.from,until:value.until,parts:value.parts,pieces:new Map()};
+    need(!state.pieces.has(value.part),"report_part",at,"同一报告的片段序号重复");
+    state.pieces.set(value.part,{part:value.part,parts:value.parts,piece:value.piece,
+      batch:batch.batch,when:batch.at,proof});
+    this.reports.set(key,state);
+  }
 
   private insert(draft:State,packet:Packet,row:Located<Sample>){
     const batch=packet.start.value;
@@ -111,7 +204,8 @@ export class Ledger {
       const draft=state();
       for(const row of packet.records){
         if(row.value.type==="sample") this.insert(draft,packet,row as Located<Sample>);
-        else this.withdraw(draft,packet,row as Located<Notice>);
+        else if(row.value.type==="withdraw") this.withdraw(draft,packet,row as Located<Notice>);
+        else this.ingestReport(packet,row as Located<ReportPiece>);
       }
       let newItems=0;
       for(const key of draft.items.keys()) if(!this.current.items.has(key)) newItems++;

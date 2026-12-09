@@ -79,6 +79,9 @@ export function issueSummary(report:Intake) {
       else abandoned++;
     }
   }
-  return {accepted,abandoned,duplicate,recent:[...recent].sort(([a],[b])=>order(a,b)),
+  const reports=report.ledger.allReports();
+  return {accepted,abandoned,duplicate,
+    reportsTotal:reports.length,reportsComplete:reports.filter(row=>row.received!==null).length,
+    recent:[...recent].sort(([a],[b])=>order(a,b)),
     failure:report.failure,digest:report.digest,read:report.read,length:report.length};
 }

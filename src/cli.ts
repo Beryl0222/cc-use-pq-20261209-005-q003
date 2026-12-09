@@ -20,6 +20,8 @@ import { compareSources,selectProofs } from "./crosscheck.js";
 
 import { productGroups } from "./categories.js";
 
+import { renewalRequest,renewalReview,sealRenewal,verifyRenewal,renewalTrace } from "./renewal.js";
+
 const commands={
   products:["request"],
   "compare-sources":["other"],
@@ -42,6 +44,10 @@ const commands={
   review:["request"],
   seal:["request","output"],
   verify:["certificate"],
+  renew:["request"],
+  "seal-renewal":["request","output"],
+  "verify-renewal":["certificate"],
+  "renewal-trace":["sessions"],
   lot:["booth","source","lot"],
   locate:["from","to"],
   history:["booth","from","to"],
@@ -166,12 +172,21 @@ async function execute(command:Command,opts:Options){
       return cards;
     }
     case "verify": return verifyCards(report,await configuration(opts.value("certificate"),8*1024*1024));
+    case "renew": return renewalReview(ledger,renewalRequest(await configuration(opts.value("request"))));
+    case "seal-renewal":{
+      const voucher=sealRenewal(report,renewalRequest(await configuration(opts.value("request"))));
+      if(opts.optional("output")) await save(opts.value("output"),pretty(voucher));
+      return voucher;
+    }
+    case "verify-renewal": return verifyRenewal(report,await configuration(opts.value("certificate"),8*1024*1024));
+    case "renewal-trace": return renewalTrace(ledger,await configuration(opts.value("sessions")));
     case "locate": return locate(report,{from:opts.number("from",0,report.length),to:opts.number("to",0,report.length)});
     case "lot":{
       const item=ledger.get(opts.id("source"),opts.id("booth"),opts.id("lot"));
       need(item,"lot",0,"未查到该机构的样品");
       const evidence=item.withdrawal?[item.proof,item.withdrawal.proof]:[item.proof];
-      return {item,documents:await original(file,report,evidence)};
+      const reports=ledger.reportsFor(item.source,item.value.booth,item.value.lot);
+      return {item,reports,documents:await original(file,report,evidence)};
     }
     case "history": return audit(ledger,opts.id("booth"),day(opts.value("from")),day(opts.value("to")));
     case "receipts": return page(ledger,opts.number("after",0,4000,0),opts.number("limit",1,200,20),

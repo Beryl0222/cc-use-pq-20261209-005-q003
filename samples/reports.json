@@ -1,0 +1,62 @@
+[
+  {
+    "type": "open",
+    "batch": "BoardReports",
+    "source": "Board",
+    "at": "2026-12-11",
+    "version": 4
+  },
+  {
+    "type": "report",
+    "report": "GrainCheck",
+    "booth": "Main",
+    "lot": "G1",
+    "sampled": "2026-12-08",
+    "from": "2026-12-05",
+    "until": "2026-12-20",
+    "part": 1,
+    "parts": 2,
+    "piece": "清溪谷物检测报告首段"
+  },
+  {
+    "type": "report",
+    "report": "GrainCheck",
+    "booth": "Main",
+    "lot": "G1",
+    "sampled": "2026-12-08",
+    "from": "2026-12-05",
+    "until": "2026-12-20",
+    "part": 2,
+    "parts": 2,
+    "piece": "清溪谷物检测报告末段"
+  },
+  {
+    "type": "seal",
+    "batch": "BoardReports",
+    "expected": 2
+  },
+  {
+    "type": "open",
+    "batch": "GuestReports",
+    "source": "Guest",
+    "at": "2026-12-11",
+    "version": 2
+  },
+  {
+    "type": "report",
+    "report": "GrainGuest",
+    "booth": "Guest",
+    "lot": "G2",
+    "sampled": "2026-12-09",
+    "from": "2026-12-06",
+    "until": "2026-12-19",
+    "part": 1,
+    "parts": 2,
+    "piece": "只收到首段，末段尚缺"
+  },
+  {
+    "type": "seal",
+    "batch": "GuestReports",
+    "expected": 1
+  }
+]
